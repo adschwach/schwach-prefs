@@ -1,0 +1,85 @@
+# Set Dependency Version Using Maven CLI
+function mvn-set-dependency-version {
+    mvn versions:use-dep-version -Dincludes=com.group.path:artifact-id -DdepVersion=version-to-use -DforceVersion=true    
+}
+
+# Get git branch name on command line
+function git-get-branch-name {
+    git rev-parse --abbrev-ref HEAD
+}
+
+# Run mvn commands in another project/directory without changing directory
+function mvn-execute-in-separate-directory {
+    mvn -f ~/development/some-project-dir/ clean install
+}
+
+# Get the current project POM version
+function mvn-get-current-project-pom-version {
+    mvn org.apache.maven.plugins:maven-help-plugin:2.1.1:evaluate -Dexpression=project.version
+    # And optionally: filter out the info/downloading/etc messages, getting only the version string, typically for use in a variable or log statement
+    mvn org.apache.maven.plugins:maven-help-plugin:2.1.1:evaluate -Dexpression=project.version | grep -v "Downloading\|Downloaded\|INFO"
+}
+
+# Delete branch locally AND on remote
+function git-delete-branch-local-and-remote {
+    git branch -D <branch_name>
+    git push <remote_name> --delete <branch_name>
+}
+
+# Run VaultEnv on a K8s container and get the resulting environment variables. Usually for local use
+function get-k8s-vault-env {
+    kubectl exec -it ${INSERT_POD_NAME_HERE} -- bash -c 'vaultenv --host ${VAULT_ADDR} --token ${VAULT_TOKEN} --secrets-file="/etc/secrets.d/auth.secrets" -- /usr/bin/env'   
+}
+
+# Use sed to replace a character - in this case, semicolon with REPLACEMENT
+function sed-replace-character {
+    echo $SOME_INPUT | sed 's/;/REPLACEMENT/g'
+    sed 's/;/REPLACEMENT/g' /path/to/file.txt # Updates the given file instead of input
+}
+
+# Find intellij process ID on machine - Useful for killing detached/zombie IntelliJ processes that prevent IntelliJ starting up
+function find-intellij-process-id {
+    jps -l | grep 'com\.intellij\.idea\.Main' | grep -Eo "^[0-9]+"
+}
+
+# Print Pod Names (1 per line) using an app label selector and go template - Useful for chaining/for-eaching to other functions/commands
+function print-pod-names-per-line {
+    app_label="some-app-label"
+    kubectl get pods --selector="app=${app_label}" --template='{{range .items}}{{.metadata.name}}{{"\n"}}{{end}}'
+}
+
+# Notes - Should cleanup/remove
+function notes {
+    # Get current rolloutTimestamp
+    kubectl get deployment some-deployment-name -o json | jq '.spec.template.metadata.labels.rolloutTimestamp'
+
+    # Print pod names matching selector, one per line
+    kubectl get pods --selector="app=some-deployment-name" --template='{{range .items}}{{.metadata.name}}{{"\n"}}{{end}}'
+
+    # Use exec to check the /health endpoint manually. Exit status of 0 when successful, 7 when connection refused
+    kubectl exec some-deployment-name-6f65797c78-mjl5m -- curl -sS localhost:8080/health
+
+    # Use kubectl describe and grep pipelines to poll for readiness of a pod (health check passing)
+    kubectl describe pod some-deployment-name-bcb9f4bfc-z2kdd | grep -E "^Conditions:" -A 5 | grep -Eo "  Ready.*$" | grep -Eo "(True|False)\s+$"
+
+    function k8s-is-pod-ready { count=$(kubectl describe pod "${1}" | grep -Ec "^\s+Ready\s+True") ; if [[ "${count}" != "1" ]]; then echo false ; else echo true ; fi ; }
+    function k8s-wait-for-pod-readiness { pod=${1} ; pod_ready=False ; echo "Watching pod ${pod} for readiness:" ; while [[ "${pod_ready}" != "true" ]]; do pod_ready=$(k8s-is-pod-ready ${pod}) ; sleep 1 ; echo -n "." ; done ; echo ; echo "Pod ready!" ; }
+}
+
+function how_to_search_for_an_alarm_and_count_occurrences {
+    local start_date_timestamp_seconds=$(expr $(expr $(timestamp) - 604800000) / 1000) # AWS uses second timestamps, so divide by 1000
+    local alarm_name='some_alarm_name'
+    local history_item_type='StateUpdate'
+    
+    # Base Command - Gets alarm history matching alarm_name & history-item-type after start_date
+    aws cloudwatch describe-alarm-history \
+        --start-date ${start_date_timestamp_seconds} \
+        --alarm-name ${alarm_name} \
+        --history-item-type ${history_item_type}
+
+    # Pipe to this jq expression to get a count of times the alarm went off
+    jq '.AlarmHistoryItems[] | select(.HistorySummary == "Alarm updated from ALARM to OK")' | jq -s | jq 'length'
+
+    ## FULL PIPED COMMAND
+    aws cloudwatch describe-alarm-history --start-date ${start_date_timestamp_seconds} --alarm-name ${alarm_name} --history-item-type ${history_item_type} | jq '.AlarmHistoryItems[] | select(.HistorySummary == "Alarm updated from ALARM to OK")' | jq -s | jq 'length'
+}

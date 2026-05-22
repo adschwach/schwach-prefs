@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# Opens Windows Explorer in the current directory
+function explorer-here {
+    local dir=$1
+
+    # If arg is empty, use current dir
+    if [[ -z "$dir" ]]; then
+        dir="$(pwd)"
+    fi
+
+    # Convert to Windows path
+    dir="$(wslpath -w ${dir})"
+
+    explorer.exe ${dir}
+}
